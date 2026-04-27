@@ -4,48 +4,66 @@ export namespace AuthApi {
   /** 登录接口参数 */
   export interface LoginParams {
     password?: string;
-    username?: string;
+    phone?: string;
   }
 
-  /** 登录接口返回值 */
+  /** 登录接口返回值 - 适配Sa-Token */
   export interface LoginResult {
-    accessToken: string;
+    token: string;          // Sa-Token
+    merchantSn: string;     // 商户编号
+    phone: string;
+    roleId?: number;        // 角色ID
   }
 
-  export interface RefreshTokenResult {
-    data: string;
-    status: number;
+  /** 用户信息 */
+  export interface UserInfo {
+    merchantSn: string;
+    roleId?: number;
+    permissions?: string[]; // 权限码列表
+    phone: string;
+  }
+
+  /** 注册接口参数 */
+  export interface RegisterParams {
+    phone: string;
+    password: string;
+    smsCode: string;
   }
 }
 
 /**
- * 登录
+ * 登录 - 对接真实API
  */
 export async function loginApi(data: AuthApi.LoginParams) {
-  return requestClient.post<AuthApi.LoginResult>('/auth/login', data);
-}
-
-/**
- * 刷新accessToken
- */
-export async function refreshTokenApi() {
-  return baseRequestClient.post<AuthApi.RefreshTokenResult>('/auth/refresh', {
-    withCredentials: true,
-  });
+  return requestClient.post<AuthApi.LoginResult>('/merchant/login', null, { params: data });
 }
 
 /**
  * 退出登录
  */
 export async function logoutApi() {
-  return baseRequestClient.post('/auth/logout', {
-    withCredentials: true,
-  });
+  return requestClient.post('/user/logout');
+}
+
+/**
+ * 获取用户信息
+ */
+export async function getUserInfoApi() {
+  return requestClient.get<AuthApi.UserInfo>('/user/info');
 }
 
 /**
  * 获取用户权限码
+ * TODO: 等待后端提供 permissions 字段,暂时从用户信息中提取
  */
 export async function getAccessCodesApi() {
-  return requestClient.get<string[]>('/auth/codes');
+  const userInfo = await getUserInfoApi();
+  return userInfo.permissions || [];
+}
+
+/**
+ * 注册接口
+ */
+export async function registerApi(data: AuthApi.RegisterParams) {
+  return requestClient.post('/merchant/register', null, { params: data });
 }

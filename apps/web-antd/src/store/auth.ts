@@ -20,7 +20,7 @@ export const useAuthStore = defineStore('auth', () => {
   const loginLoading = ref(false);
 
   /**
-   * 异步处理登录操作
+   * 异步处理登录操作 - 适配Sa-Token
    * Asynchronously handle the login process
    * @param params 登录表单数据
    */
@@ -28,25 +28,29 @@ export const useAuthStore = defineStore('auth', () => {
     params: Recordable<any>,
     onSuccess?: () => Promise<void> | void,
   ) {
-    // 异步处理用户登录操作并获取 accessToken
+    // 异步处理用户登录操作并获取 token
     let userInfo: null | UserInfo = null;
     try {
       loginLoading.value = true;
-      const { accessToken } = await loginApi(params);
+      // Sa-Token 返回: { token, merchantSn, phone, roleId }
+      const loginResult = await loginApi(params);
+      console.log('Login result:', loginResult);
 
-      // 如果成功获取到 accessToken
-      if (accessToken) {
-        accessStore.setAccessToken(accessToken);
+      // 如果成功获取到 token
+      if (loginResult.token) {
+        console.log('Setting access token:', loginResult.token);
+        accessStore.setAccessToken(loginResult.token);
+        console.log('Access token after set:', accessStore.accessToken);
 
-        // 获取用户信息并存储到 accessStore 中
-        const [fetchUserInfoResult, accessCodes] = await Promise.all([
-          fetchUserInfo(),
-          getAccessCodesApi(),
-        ]);
-
+        // 获取用户信息并存储
+        const fetchUserInfoResult = await fetchUserInfo();
         userInfo = fetchUserInfoResult;
 
+        // 获取权限码
+        const accessCodes = await getAccessCodesApi();
+
         userStore.setUserInfo(userInfo);
+        userStore.setUserRoles([userInfo.roleId?.toString() || 'user']);
         accessStore.setAccessCodes(accessCodes);
 
         if (accessStore.loginExpired) {
@@ -57,9 +61,9 @@ export const useAuthStore = defineStore('auth', () => {
             : await router.push(userInfo.homePath || DEFAULT_HOME_PATH);
         }
 
-        if (userInfo?.realName) {
+        if (userInfo?.phone) {
           notification.success({
-            description: `${$t('authentication.loginSuccessDesc')}:${userInfo?.realName}`,
+            description: `${$t('authentication.loginSuccessDesc')}:${userInfo?.phone}`,
             duration: 3,
             message: $t('authentication.loginSuccess'),
           });
@@ -96,8 +100,24 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function fetchUserInfo() {
     let userInfo: null | UserInfo = null;
-    userInfo = await getUserInfoApi();
-    userStore.setUserInfo(userInfo);
+    try {
+      userInfo = await getUserInfoApi();
+      userStore.setUserInfo(userInfo);
+    } catch (error) {
+      // 获取用户信息失败,可能是 token 无效或过期
+      console.error('Failed to fetch user info:', error);
+      // 清除 token,让用户重新登录
+      accessStore.setAccessToken(null);
+      accessStore.setIsAccessChecked(false);
+      // 重定向到登录页
+      await router.replace({
+        path: LOGIN_PATH,
+        query: {
+          redirect: encodeURIComponent(router.currentRoute.value.fullPath),
+        },
+      });
+      return null;
+    }
     return userInfo;
   }
 

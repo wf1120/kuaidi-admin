@@ -1,10 +1,2 @@
-import type { UserInfo } from '@vben/types';
-
-import { requestClient } from '#/api/request';
-
-/**
- * 获取用户信息
- */
-export async function getUserInfoApi() {
-  return requestClient.get<UserInfo>('/user/info');
-}
+// Note: getUserInfoApi has been moved to auth.ts to avoid naming conflicts
+// This file is kept for future user-related API extensions
